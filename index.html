@@ -3,10 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Özel Chat</title>
+<title>Bersu Taha Chat</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#075e54">
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 <style>
 body{font-family:sans-serif;margin:0;background:#ece5dd;display:flex;flex-direction:column;height:100vh}
+body.karanlik{background:#0b141a;color:#fff}
+body.karanlik .balon{background:#1f2c34;color:#fff}
+body.karanlik .ben{background:#005c4b}
+body.karanlik #alt,body.karanlik #emojiler{background:#1f2c34}
 #ust{background:#075e54;color:#fff;padding:12px;display:flex;justify-content:space-between;align-items:center}
 #durum{font-size:13px;opacity:.9}
 #yaziyor{font-size:13px;color:#a7f3d0;height:16px}
@@ -14,18 +20,25 @@ body{font-family:sans-serif;margin:0;background:#ece5dd;display:flex;flex-direct
 .balon{max-width:75%;padding:8px 12px;border-radius:12px;background:#fff;align-self:flex-start;word-break:break-word}
 .ben{background:#dcf8c6;align-self:flex-end}
 .balon img{max-width:100%;border-radius:8px;display:block}
-.kim{font-size:12px;font-weight:bold;color:#075e54}
+.kim{font-size:12px;font-weight:bold;color:#25d366}
+.tik{font-size:12px;text-align:right;color:#53bdeb}
 #alt{display:flex;gap:6px;padding:10px;background:#f0f0f0}
 input{flex:1;padding:12px;border-radius:20px;border:1px solid #ccc;font-size:16px;min-width:0}
-button{padding:12px 16px;border:0;border-radius:20px;background:#25d366;color:#fff;font-size:16px}
+button{padding:12px 14px;border:0;border-radius:20px;background:#25d366;color:#fff;font-size:16px}
 #giris{padding:20px;display:flex;flex-direction:column;gap:10px}
-#sil{background:transparent;font-size:20px;padding:6px}
+.ikon{background:transparent;font-size:20px;padding:6px}
+#emojiler{display:none;padding:10px;background:#fff;font-size:26px;line-height:1.8}
+#emojiler span{cursor:pointer;padding:4px}
+.kayit{background:#e53935!important}
 </style>
 </head>
 <body>
 <div id="ust">
-<div><b>Özel Chat 💬</b><div id="durum">Bağlı değil</div><div id="yaziyor"></div></div>
-<button id="sil" onclick="temizle()" title="Sohbeti sil">🗑️</button>
+<div><b>Bersu Taha Chat 💬</b><div id="durum">Bağlı değil</div><div id="yaziyor"></div></div>
+<div>
+<button class="ikon" onclick="tema()">🌙</button>
+<button class="ikon" onclick="temizle()">🗑️</button>
+</div>
 </div>
 
 <div id="giris">
@@ -35,75 +48,80 @@ button{padding:12px 16px;border:0;border-radius:20px;background:#25d366;color:#f
 </div>
 
 <div id="mesajlar" style="display:none"></div>
+<div id="emojiler"></div>
 <div id="alt" style="display:none">
+<button onclick="emojiAc()">😀</button>
 <button onclick="document.getElementById('foto').click()">📷</button>
 <input type="file" id="foto" accept="image/*" style="display:none">
 <input id="yazi" placeholder="Mesaj yaz...">
+<button id="sesBtn" onclick="sesKayit()">🎤</button>
 <button onclick="gonder()">➤</button>
 </div>
 
 <script>
-let client, adim, oda, sonGorulen=0, yazmaTimer;
+let client,adim,oda,sonGorulen=0,yazmaTimer,kaydedici,parcalar=[],kayitta=false;
 const $=id=>document.getElementById(id);
-
-// Eski ad ve şifreyi hatırla
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+if(localStorage.getItem('tema')==='karanlik') document.body.classList.add('karanlik');
 $('ad').value=localStorage.getItem('chat_ad')||'';
 $('sifre').value=localStorage.getItem('chat_sifre')||'';
 
-function anahtar(){ return 'chat_mesajlar_'+oda; }
-
-function kaydet(kim,icerik,benMi,fotoMu){
+function tema(){
+  document.body.classList.toggle('karanlik');
+  localStorage.setItem('tema',document.body.classList.contains('karanlik')?'karanlik':'aydinlik');
+}
+function anahtar(){return 'chat_mesajlar_'+oda}
+function kaydet(m){
   try{
-    const liste=JSON.parse(localStorage.getItem(anahtar())||'[]');
-    liste.push({kim,icerik,benMi,fotoMu});
-    localStorage.setItem(anahtar(),JSON.stringify(liste.slice(-200)));
-  }catch(e){ alert('Telefon hafızası doldu, eski fotoğrafları silmek için 🗑️ bas'); }
+    const l=JSON.parse(localStorage.getItem(anahtar())||'[]');
+    l.push(m); localStorage.setItem(anahtar(),JSON.stringify(l.slice(-200)));
+  }catch(e){alert('Hafıza doldu, 🗑️ ile temizle')}
 }
-
 function yukle(){
-  const liste=JSON.parse(localStorage.getItem(anahtar())||'[]');
-  liste.forEach(m=>balon(m.kim,m.icerik,m.benMi,m.fotoMu,false));
+  JSON.parse(localStorage.getItem(anahtar())||'[]').forEach(m=>balon(m,false));
 }
-
 function temizle(){
   if(!oda) return alert('Önce bağlan');
-  if(confirm('Bu telefondaki tüm mesajlar silinsin mi?')){
-    localStorage.removeItem(anahtar());
-    $('mesajlar').innerHTML='';
+  if(confirm('Bu telefondaki mesajlar silinsin mi?')){
+    localStorage.removeItem(anahtar()); $('mesajlar').innerHTML='';
   }
 }
-
 function ses(){
   try{
     const ctx=new (window.AudioContext||window.webkitAudioContext)();
-    const o=ctx.createOscillator(), g=ctx.createGain();
-    o.connect(g); g.connect(ctx.destination);
-    o.frequency.value=880; g.gain.value=0.15;
-    o.start(); o.stop(ctx.currentTime+0.15);
+    const o=ctx.createOscillator(),g=ctx.createGain();
+    o.connect(g);g.connect(ctx.destination);
+    o.frequency.value=880;g.gain.value=.15;o.start();o.stop(ctx.currentTime+.15);
   }catch(e){}
 }
-
-function balon(kim,icerik,benMi,fotoMu,kaydetMi=true){
+function balon(m,kaydetMi=true){
   const d=document.createElement('div');
-  d.className='balon'+(benMi?' ben':'');
-  d.innerHTML='<div class="kim"></div>'+(fotoMu?'<img>':'<span></span>');
-  d.querySelector('.kim').textContent=kim;
-  if(fotoMu) d.querySelector('img').src=icerik;
-  else d.querySelector('span').textContent=icerik;
+  d.className='balon'+(m.benMi?' ben':''); d.id='m_'+m.id;
+  let icerik='<div class="kim"></div>';
+  if(m.tip==='foto') icerik+='<img>';
+  else if(m.tip==='ses') icerik+='<audio controls></audio>';
+  else icerik+='<span></span>';
+  if(m.benMi) icerik+='<div class="tik">'+(m.goruldu?'✓✓ görüldü':'✓ gönderildi')+'</div>';
+  d.innerHTML=icerik;
+  d.querySelector('.kim').textContent=m.kim;
+  if(m.tip==='foto') d.querySelector('img').src=m.icerik;
+  else if(m.tip==='ses') d.querySelector('audio').src=m.icerik;
+  else d.querySelector('span').textContent=m.icerik;
   $('mesajlar').appendChild(d);
   $('mesajlar').scrollTop=999999;
-  if(kaydetMi) kaydet(kim,icerik,benMi,fotoMu);
+  if(kaydetMi) kaydet(m);
 }
-
+function yolla(tip,icerik){
+  const m={id:Date.now()+Math.random(),kim:adim,icerik,tip,benMi:true,goruldu:false};
+  client.publish('bersutaha/'+oda+'/mesaj',JSON.stringify(m));
+  balon(m);
+}
 function baglan(){
   adim=$('ad').value.trim(); oda=$('sifre').value.trim();
   if(!adim||!oda) return alert('Ad ve şifre yaz');
-  localStorage.setItem('chat_ad',adim);
-  localStorage.setItem('chat_sifre',oda);
+  localStorage.setItem('chat_ad',adim); localStorage.setItem('chat_sifre',oda);
   ses();
-  $('giris').style.display='none';
-  $('mesajlar').style.display='flex';
-  $('alt').style.display='flex';
+  $('giris').style.display='none'; $('mesajlar').style.display='flex'; $('alt').style.display='flex';
   yukle();
   client=mqtt.connect('wss://broker.emqx.io:8084/mqtt');
   client.on('connect',()=>{
@@ -113,57 +131,80 @@ function baglan(){
     client.publish('bersutaha/'+oda+'/durum',JSON.stringify({kim:adim}));
   });
   client.on('message',(konu,mesaj)=>{
-    const veri=JSON.parse(mesaj.toString());
-    if(veri.kim===adim) return;
-    if(konu.endsWith('/durum')){
-      sonGorulen=Date.now();
-      $('durum').textContent=veri.kim+' çevrimiçi 🟢';
-    }
-    if(konu.endsWith('/yaziyor')){
-      $('yaziyor').textContent=veri.durum?veri.kim+' yazıyor...':'';
+    const v=JSON.parse(mesaj.toString());
+    if(v.kim===adim) return;
+    if(konu.endsWith('/durum')){sonGorulen=Date.now();$('durum').textContent=v.kim+' çevrimiçi 🟢';}
+    if(konu.endsWith('/yaziyor')) $('yaziyor').textContent=v.durum?v.kim+' yazıyor...':'';
+    if(konu.endsWith('/goruldu')){
+      const el=document.querySelector('#m_'+CSS.escape(v.id)+' .tik');
+      if(el) el.textContent='✓✓ görüldü';
+      const l=JSON.parse(localStorage.getItem(anahtar())||'[]');
+      l.forEach(m=>{if(m.id==v.id)m.goruldu=true});
+      localStorage.setItem(anahtar(),JSON.stringify(l));
     }
     if(konu.endsWith('/mesaj')){
-      balon(veri.kim,veri.icerik,false,veri.foto);
-      ses();
-      $('yaziyor').textContent='';
+      balon({id:v.id,kim:v.kim,icerik:v.icerik,tip:v.tip,benMi:false});
+      ses(); $('yaziyor').textContent='';
+      client.publish('bersutaha/'+oda+'/goruldu',JSON.stringify({kim:adim,id:v.id}));
     }
   });
   setInterval(()=>{
-    if(sonGorulen && Date.now()-sonGorulen>8000)
-      $('durum').textContent='Karşı taraf çevrimdışı ⚪';
+    if(sonGorulen&&Date.now()-sonGorulen>8000) $('durum').textContent='Karşı taraf çevrimdışı ⚪';
   },2000);
 }
-
 function gonder(){
   const y=$('yazi').value.trim(); if(!y) return;
-  client.publish('bersutaha/'+oda+'/mesaj',JSON.stringify({kim:adim,icerik:y,foto:false}));
-  balon(adim,y,true,false);
-  $('yazi').value='';
+  yolla('yazi',y); $('yazi').value='';
   client.publish('bersutaha/'+oda+'/yaziyor',JSON.stringify({kim:adim,durum:false}));
 }
-
-$('yazi').addEventListener('keydown',e=>{ if(e.key==='Enter') gonder(); });
+$('yazi').addEventListener('keydown',e=>{if(e.key==='Enter')gonder()});
 $('yazi').addEventListener('input',()=>{
-  if(!client) return;
+  if(!client)return;
   client.publish('bersutaha/'+oda+'/yaziyor',JSON.stringify({kim:adim,durum:true}));
   clearTimeout(yazmaTimer);
   yazmaTimer=setTimeout(()=>client.publish('bersutaha/'+oda+'/yaziyor',JSON.stringify({kim:adim,durum:false})),1500);
 });
-
 $('foto').addEventListener('change',e=>{
-  const dosya=e.target.files[0]; if(!dosya) return;
+  const dosya=e.target.files[0]; if(!dosya)return;
   const img=new Image();
   img.onload=()=>{
-    const c=document.createElement('canvas');
-    const oran=Math.min(1,800/img.width);
-    c.width=img.width*oran; c.height=img.height*oran;
+    const c=document.createElement('canvas'),oran=Math.min(1,800/img.width);
+    c.width=img.width*oran;c.height=img.height*oran;
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    const veri=c.toDataURL('image/jpeg',0.7);
-    client.publish('bersutaha/'+oda+'/mesaj',JSON.stringify({kim:adim,icerik:veri,foto:true}));
-    balon(adim,veri,true,true);
+    yolla('foto',c.toDataURL('image/jpeg',.7));
   };
   img.src=URL.createObjectURL(dosya);
 });
+
+// Emoji
+const emojiler='😀😂🥰😍😘😎😭😡🥺😴🤔👍👎❤️💔🔥🎉🙏👏💯🌙⭐🍕⚽🎮';
+$('emojiler').innerHTML=[...emojiler].map(e=>'<span>'+e+'</span>').join('');
+$('emojiler').onclick=e=>{if(e.target.tagName==='SPAN')$('yazi').value+=e.target.textContent};
+function emojiAc(){$('emojiler').style.display=$('emojiler').style.display==='block'?'none':'block'}
+
+// Sesli mesaj: bas başlat, tekrar bas gönder
+async function sesKayit(){
+  if(!kayitta){
+    try{
+      const akis=await navigator.mediaDevices.getUserMedia({audio:true});
+      kaydedici=new MediaRecorder(akis); parcalar=[];
+      kaydedici.ondataavailable=e=>parcalar.push(e.data);
+      kaydedici.onstop=()=>{
+        akis.getTracks().forEach(t=>t.stop());
+        const blob=new Blob(parcalar,{type:parcalar[0].type});
+        if(blob.size>900000) return alert('Ses çok uzun, daha kısa kaydet');
+        const okuyucu=new FileReader();
+        okuyucu.onload=()=>yolla('ses',okuyucu.result);
+        okuyucu.readAsDataURL(blob);
+      };
+      kaydedici.start(); kayitta=true;
+      $('sesBtn').textContent='⏹️'; $('sesBtn').classList.add('kayit');
+    }catch(e){alert('Mikrofon izni vermen lazım')}
+  }else{
+    kaydedici.stop(); kayitta=false;
+    $('sesBtn').textContent='🎤'; $('sesBtn').classList.remove('kayit');
+  }
+}
 </script>
 </body>
 </html>
