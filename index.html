@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<style>
+body{margin:0;font-family:sans-serif;background:#111;color:#fff;display:flex;flex-direction:column;height:100dvh}
+#ust{padding:12px;background:#222;display:flex;gap:8px;flex-wrap:wrap}
+input{padding:10px;border-radius:10px;border:0;font-size:16px}
+#ad,#oda{width:110px}
+#mesajlar{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.balon{max-width:75%;padding:10px 12px;border-radius:16px;background:#333;align-self:flex-start;word-break:break-word}
+.ben{background:#0a7cff;align-self:flex-end}
+.kim{font-size:12px;opacity:.7;margin-bottom:3px}
+#alt{padding:10px;background:#222;display:flex;gap:8px}
+#yazi{flex:1}
+button{padding:10px 16px;border:0;border-radius:10px;background:#0a7cff;color:#fff;font-size:16px}
+#durum{width:100%;font-size:13px;opacity:.8}
+</style>
+</head>
+<body>
+<div id="ust">
+<input id="ad" placeholder="Adın">
+<input id="oda" placeholder="Oda şifresi">
+<button onclick="baglan()">Bağlan</button>
+<div id="durum">Adını ve oda şifresini yaz, Bağlan'a bas</div>
+</div>
+<div id="mesajlar"></div>
+<div id="alt">
+<input id="yazi" placeholder="Mesaj yaz...">
+<button onclick="gonder()">Gönder</button>
+</div>
+<script>
+let istemci, konu;
+const benimId=Math.random().toString(36).slice(2);
+function balonEkle(ad,mesaj,benMi){
+ const d=document.createElement("div");
+ d.className="balon"+(benMi?" ben":"");
+ const k=document.createElement("div"); k.className="kim"; k.textContent=ad;
+ const m=document.createElement("div"); m.textContent=mesaj;
+ d.appendChild(k); d.appendChild(m);
+ const alan=document.getElementById("mesajlar");
+ alan.appendChild(d); alan.scrollTop=alan.scrollHeight;
+}
+function baglan(){
+ const oda=document.getElementById("oda").value.trim();
+ if(!oda){alert("Oda şifresi yaz");return;}
+ konu="tahackbs1-ozel-chat-"+oda;
+ document.getElementById("durum").textContent="Bağlanıyor...";
+ istemci=mqtt.connect("wss://broker.hivemq.com:8884/mqtt");
+ istemci.on("connect",()=>{
+  istemci.subscribe(konu);
+  document.getElementById("durum").textContent="Bağlandı ✅ Karşı taraf da aynı şifreyle girsin";
+ });
+ istemci.on("message",(t,yuk)=>{
+  try{
+   const veri=JSON.parse(yuk.toString());
+   if(veri.id===benimId) return;
+   balonEkle(veri.ad,veri.mesaj,false);
+  }catch(e){}
+ });
+ istemci.on("error",()=>{
+  document.getElementById("durum").textContent="Bağlantı hatası, tekrar dene";
+ });
+}
+function gonder(){
+ const yazi=document.getElementById("yazi");
+ const mesaj=yazi.value.trim();
+ if(!mesaj) return;
+ if(!istemci){alert("Önce Bağlan'a bas");return;}
+ const ad=document.getElementById("ad").value.trim()||"Ben";
+ istemci.publish(konu,JSON.stringify({id:benimId,ad:ad,mesaj:mesaj}));
+ balonEkle(ad,mesaj,true);
+ yazi.value="";
+}
+document.getElementById("yazi").addEventListener("keydown",e=>{
+ if(e.key==="Enter") gonder();
+});
+</script>
+</body>
+</html>
