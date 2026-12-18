@@ -12,6 +12,9 @@ body.k{background:#0b141a;color:#fff}body.k .b{background:#1f2c34;color:#fff}bod
 .b{max-width:75%;padding:8px 12px;border-radius:12px;background:#fff;align-self:flex-start;word-break:break-word}
 .ben{background:#dcf8c6;align-self:flex-end}.b img{max-width:100%;border-radius:8px}
 .kim{font-size:12px;font-weight:bold;color:#25d366}.tik{font-size:12px;text-align:right;color:#53bdeb}
+.alinti{background:rgba(0,0,0,.08);border-left:4px solid #25d366;padding:6px;border-radius:6px;font-size:13px;margin-bottom:6px}
+.ybtn{background:transparent;padding:2px 6px;font-size:14px;float:right}
+#yanit{display:none;padding:8px 12px;background:#d9fdd3;font-size:14px;justify-content:space-between}
 #alt{display:none;gap:6px;padding:10px;background:#f0f0f0}
 input{flex:1;padding:12px;border-radius:20px;border:1px solid #ccc;font-size:16px;min-width:0}
 button{padding:12px;border:0;border-radius:20px;background:#25d366;color:#fff;font-size:16px}
@@ -28,6 +31,7 @@ button{padding:12px;border:0;border-radius:20px;background:#25d366;color:#fff;fo
 <div id="giris"><input id="ad" placeholder="Adın"><input id="sifre" placeholder="Oda şifresi">
 <button onclick="baglan()">Bağlan</button></div>
 <div id="msj"></div><div id="emo"></div>
+<div id="yanit"><span id="yanitYazi"></span><button class="ybtn" onclick="yanitIptal()">❌</button></div>
 <div id="alt"><button onclick="emoAc()">😀</button>
 <button onclick="document.getElementById('foto').click()">📷</button>
 <input type="file" id="foto" accept="image/*" style="display:none">
@@ -39,7 +43,7 @@ button{padding:12px;border:0;border-radius:20px;background:#25d366;color:#fff;fo
 <button class="kirmizi" onclick="reddet()">❌ Reddet</button></div>
 <button id="kbtn" class="kirmizi" onclick="kapat(1)">📴 Kapat</button></div>
 <script>
-let cl,adim,oda,son=0,yt,rec,par=[],kayit=0,pc,akis,gVideo=0,arayan=0;
+let cl,adim,oda,son=0,yt,rec,par=[],kayit=0,pc,akis,gVideo=0,arayan=0,secili=null;
 const $=i=>document.getElementById(i);
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 if(localStorage.tema=='k')document.body.className='k';
@@ -47,19 +51,33 @@ ad.value=localStorage.chat_ad||'';sifre.value=localStorage.chat_sifre||'';
 function tema(){document.body.classList.toggle('k');localStorage.tema=document.body.className}
 function anh(){return'msj_'+oda}
 function temizle(){if(oda&&confirm('Mesajlar silinsin mi?')){localStorage.removeItem(anh());msj.innerHTML=''}}
-function bip(){try{let c=new AudioContext,o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(c.currentTime+.15)}catch(e){}}
+function bip(){try{let c=new AudioContext,o=c.createOscillator(),g=c.createGain();
+ o.type='sine';o.connect(g);g.connect(c.destination);g.gain.value=.25;
+ o.frequency.setValueAtTime(200,c.currentTime);
+ o.frequency.exponentialRampToValueAtTime(900,c.currentTime+.12);
+ o.frequency.exponentialRampToValueAtTime(150,c.currentTime+.35);
+ o.start();o.stop(c.currentTime+.4)}catch(e){}}
+function ozet(m){return m.tip=='foto'?'📷 Fotoğraf':m.tip=='ses'?'🎤 Sesli mesaj':m.icerik}
+function yanitSec(m){secili={kim:m.kim,yazi:ozet(m)};
+ yanitYazi.textContent='↩️ '+secili.kim+': '+secili.yazi;yanit.style.display='flex';yazi.focus()}
+function yanitIptal(){secili=null;yanit.style.display='none'}
 function balon(m,kay=1){
  let d=document.createElement('div');d.className='b'+(m.benMi?' ben':'');d.id='m'+m.id;
- d.innerHTML='<div class=kim></div>'+(m.tip=='foto'?'<img>':m.tip=='ses'?'<audio controls></audio>':'<span></span>')+(m.benMi?'<div class=tik>'+(m.goruldu?'✓✓ görüldü':'✓ gönderildi')+'</div>':'');
+ d.innerHTML='<button class=ybtn>↩️</button><div class=kim></div>'+
+ (m.alinti?'<div class=alinti></div>':'')+
+ (m.tip=='foto'?'<img>':m.tip=='ses'?'<audio controls></audio>':'<span></span>')+
+ (m.benMi?'<div class=tik>'+(m.goruldu?'✓✓ görüldü':'✓ gönderildi')+'</div>':'');
  d.querySelector('.kim').textContent=m.kim;
+ if(m.alinti)d.querySelector('.alinti').textContent=m.alinti.kim+': '+m.alinti.yazi;
  if(m.tip=='foto')d.querySelector('img').src=m.icerik;
  else if(m.tip=='ses')d.querySelector('audio').src=m.icerik;
  else d.querySelector('span').textContent=m.icerik;
+ d.querySelector('.ybtn').onclick=()=>yanitSec(m);
  msj.appendChild(d);msj.scrollTop=999999;
  if(kay){try{let l=JSON.parse(localStorage[anh()]||'[]');l.push(m);localStorage[anh()]=JSON.stringify(l.slice(-200))}catch(e){alert('Hafıza doldu')}}
 }
-function yolla(tip,icerik){let m={id:Date.now(),kim:adim,icerik,tip,benMi:1,goruldu:0};
- cl.publish('bersutaha/'+oda+'/mesaj',JSON.stringify(m));balon(m)}
+function yolla(tip,icerik){let m={id:Date.now(),kim:adim,icerik,tip,benMi:1,goruldu:0,alinti:secili};
+ cl.publish('bersutaha/'+oda+'/mesaj',JSON.stringify(m));balon(m);yanitIptal()}
 function sin(tip,veri){cl.publish('bersutaha/'+oda+'/arama',JSON.stringify({kim:adim,tip,veri}))}
 async function akisAl(v){akis=await navigator.mediaDevices.getUserMedia({audio:1,video:!!v});
  benim.srcObject=akis;benim.style.display=v?'block':'none';uzak.style.display=v?'block':'none'}
@@ -105,7 +123,7 @@ function baglan(){adim=ad.value.trim();oda=sifre.value.trim();
    if(e)e.textContent='✓✓ görüldü';
    let l=JSON.parse(localStorage[anh()]||'[]');l.forEach(m=>{if(m.id==v.id)m.goruldu=1});
    localStorage[anh()]=JSON.stringify(l)}
-  if(k.endsWith('/mesaj')){balon({id:v.id,kim:v.kim,icerik:v.icerik,tip:v.tip,benMi:0});bip();
+  if(k.endsWith('/mesaj')){balon({id:v.id,kim:v.kim,icerik:v.icerik,tip:v.tip,benMi:0,alinti:v.alinti});bip();
    yaziyor.textContent='';cl.publish('bersutaha/'+oda+'/goruldu',JSON.stringify({kim:adim,id:v.id}))}});
  setInterval(()=>{if(son&&Date.now()-son>8000)durum.textContent='Karşı taraf çevrimdışı ⚪'},2000);
 }
