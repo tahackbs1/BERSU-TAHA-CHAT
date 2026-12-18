@@ -30,12 +30,19 @@ button{padding:12px 14px;border:0;border-radius:20px;background:#25d366;color:#f
 #emojiler{display:none;padding:10px;background:#fff;font-size:26px;line-height:1.8}
 #emojiler span{cursor:pointer;padding:4px}
 .kayit{background:#e53935!important}
+#aramaEkrani{display:none;position:fixed;inset:0;background:#111;z-index:10;flex-direction:column;align-items:center;justify-content:center;color:#fff;gap:16px;text-align:center;padding:20px}
+#uzakVideo{width:100%;max-height:60vh;background:#000;border-radius:12px}
+#benimVideo{width:110px;position:absolute;top:16px;right:16px;border-radius:10px;border:2px solid #fff}
+.aramaBtn{font-size:20px;padding:16px 24px;border-radius:30px}
+.kirmizi{background:#e53935}
 </style>
 </head>
 <body>
 <div id="ust">
 <div><b>Bersu Taha Chat 💬</b><div id="durum">Bağlı değil</div><div id="yaziyor"></div></div>
 <div>
+<button class="ikon" onclick="ara(false)">📞</button>
+<button class="ikon" onclick="ara(true)">📹</button>
 <button class="ikon" onclick="tema()">🌙</button>
 <button class="ikon" onclick="temizle()">🗑️</button>
 </div>
@@ -58,70 +65,132 @@ button{padding:12px 14px;border:0;border-radius:20px;background:#25d366;color:#f
 <button onclick="gonder()">➤</button>
 </div>
 
+<div id="aramaEkrani">
+<video id="uzakVideo" autoplay playsinline></video>
+<video id="benimVideo" autoplay playsinline muted></video>
+<h2 id="aramaYazi">Aranıyor...</h2>
+<div id="gelenBtnlar" style="display:none;gap:12px">
+<button class="aramaBtn" onclick="kabulEt()">✅ Kabul Et</button>
+<button class="aramaBtn kirmizi" onclick="reddet()">❌ Reddet</button>
+</div>
+<button id="kapatBtn" class="aramaBtn kirmizi" onclick="aramayiKapat(true)">📴 Kapat</button>
+</div>
+
 <script>
 let client,adim,oda,sonGorulen=0,yazmaTimer,kaydedici,parcalar=[],kayitta=false;
+let pc,benimAkis,gelenVideoMu=false,benArayanMiyim=false;
 const $=id=>document.getElementById(id);
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 if(localStorage.getItem('tema')==='karanlik') document.body.classList.add('karanlik');
 $('ad').value=localStorage.getItem('chat_ad')||'';
 $('sifre').value=localStorage.getItem('chat_sifre')||'';
 
-function tema(){
-  document.body.classList.toggle('karanlik');
-  localStorage.setItem('tema',document.body.classList.contains('karanlik')?'karanlik':'aydinlik');
-}
+function tema(){document.body.classList.toggle('karanlik');localStorage.setItem('tema',document.body.classList.contains('karanlik')?'karanlik':'aydinlik')}
 function anahtar(){return 'chat_mesajlar_'+oda}
-function kaydet(m){
-  try{
-    const l=JSON.parse(localStorage.getItem(anahtar())||'[]');
-    l.push(m); localStorage.setItem(anahtar(),JSON.stringify(l.slice(-200)));
-  }catch(e){alert('Hafıza doldu, 🗑️ ile temizle')}
-}
-function yukle(){
-  JSON.parse(localStorage.getItem(anahtar())||'[]').forEach(m=>balon(m,false));
-}
-function temizle(){
-  if(!oda) return alert('Önce bağlan');
-  if(confirm('Bu telefondaki mesajlar silinsin mi?')){
-    localStorage.removeItem(anahtar()); $('mesajlar').innerHTML='';
-  }
-}
-function ses(){
-  try{
-    const ctx=new (window.AudioContext||window.webkitAudioContext)();
-    const o=ctx.createOscillator(),g=ctx.createGain();
-    o.connect(g);g.connect(ctx.destination);
-    o.frequency.value=880;g.gain.value=.15;o.start();o.stop(ctx.currentTime+.15);
-  }catch(e){}
-}
+function kaydet(m){try{const l=JSON.parse(localStorage.getItem(anahtar())||'[]');l.push(m);localStorage.setItem(anahtar(),JSON.stringify(l.slice(-200)))}catch(e){alert('Hafıza doldu, 🗑️ ile temizle')}}
+function yukle(){JSON.parse(localStorage.getItem(anahtar())||'[]').forEach(m=>balon(m,false))}
+function temizle(){if(!oda)return alert('Önce bağlan');if(confirm('Bu telefondaki mesajlar silinsin mi?')){localStorage.removeItem(anahtar());$('mesajlar').innerHTML=''}}
+function ses(){try{const ctx=new (window.AudioContext||window.webkitAudioContext)();const o=ctx.createOscillator(),g=ctx.createGain();o.connect(g);g.connect(ctx.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(ctx.currentTime+.15)}catch(e){}}
 function balon(m,kaydetMi=true){
-  const d=document.createElement('div');
-  d.className='balon'+(m.benMi?' ben':''); d.id='m_'+m.id;
-  let icerik='<div class="kim"></div>';
-  if(m.tip==='foto') icerik+='<img>';
-  else if(m.tip==='ses') icerik+='<audio controls></audio>';
-  else icerik+='<span></span>';
-  if(m.benMi) icerik+='<div class="tik">'+(m.goruldu?'✓✓ görüldü':'✓ gönderildi')+'</div>';
-  d.innerHTML=icerik;
-  d.querySelector('.kim').textContent=m.kim;
-  if(m.tip==='foto') d.querySelector('img').src=m.icerik;
-  else if(m.tip==='ses') d.querySelector('audio').src=m.icerik;
+  const d=document.createElement('div');d.className='balon'+(m.benMi?' ben':'');d.id='m_'+m.id;
+  let ic='<div class="kim"></div>'+(m.tip==='foto'?'<img>':m.tip==='ses'?'<audio controls></audio>':'<span></span>');
+  if(m.benMi)ic+='<div class="tik">'+(m.goruldu?'✓✓ görüldü':'✓ gönderildi')+'</div>';
+  d.innerHTML=ic;d.querySelector('.kim').textContent=m.kim;
+  if(m.tip==='foto')d.querySelector('img').src=m.icerik;
+  else if(m.tip==='ses')d.querySelector('audio').src=m.icerik;
   else d.querySelector('span').textContent=m.icerik;
-  $('mesajlar').appendChild(d);
-  $('mesajlar').scrollTop=999999;
-  if(kaydetMi) kaydet(m);
+  $('mesajlar').appendChild(d);$('mesajlar').scrollTop=999999;
+  if(kaydetMi)kaydet(m);
 }
 function yolla(tip,icerik){
   const m={id:Date.now()+Math.random(),kim:adim,icerik,tip,benMi:true,goruldu:false};
-  client.publish('bersutaha/'+oda+'/mesaj',JSON.stringify(m));
-  balon(m);
+  client.publish('bersutaha/'+oda+'/mesaj',JSON.stringify(m));balon(m);
 }
+function sinyal(tip,veri){
+  client.publish('bersutaha/'+oda+'/arama',JSON.stringify({kim:adim,tip,veri}));
+}
+
+// --- ARAMA ---
+async function akisAl(videoMu){
+  benimAkis=await navigator.mediaDevices.getUserMedia({audio:true,video:videoMu});
+  $('benimVideo').srcObject=benimAkis;
+  $('benimVideo').style.display=videoMu?'block':'none';
+  $('uzakVideo').style.display=videoMu?'block':'none';
+}
+function pcKur(){
+  pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+  benimAkis.getTracks().forEach(t=>pc.addTrack(t,benimAkis));
+  pc.ontrack=e=>{$('uzakVideo').srcObject=e.streams[0]};
+  pc.onicecandidate=e=>{if(e.candidate)sinyal('aday',e.candidate)};
+}
+async function ara(videoMu){
+  if(!client)return alert('Önce bağlan');
+  try{
+    benArayanMiyim=true;gelenVideoMu=videoMu;
+    await akisAl(videoMu);
+    $('aramaEkrani').style.display='flex';
+    $('gelenBtnlar').style.display='none';$('kapatBtn').style.display='block';
+    $('aramaYazi').textContent=(videoMu?'📹 Görüntülü':'📞 Sesli')+' aranıyor...';
+    sinyal('ara',{videoMu});
+  }catch(e){alert('Kamera/mikrofon izni vermen lazım')}
+}
+async function kabulEt(){
+  try{
+    await akisAl(gelenVideoMu);
+    $('gelenBtnlar').style.display='none';$('kapatBtn').style.display='block';
+    $('aramaYazi').textContent='Bağlanıyor...';
+    sinyal('kabul',{});
+  }catch(e){alert('Kamera/mikrofon izni vermen lazım')}
+}
+function reddet(){sinyal('reddet',{});aramayiKapat(false)}
+function aramayiKapat(haberVer){
+  if(haberVer&&client)sinyal('kapat',{});
+  if(pc){pc.close();pc=null}
+  if(benimAkis){benimAkis.getTracks().forEach(t=>t.stop());benimAkis=null}
+  $('aramaEkrani').style.display='none';
+  $('uzakVideo').srcObject=null;$('benimVideo').srcObject=null;
+}
+async function aramaSinyali(v){
+  if(v.tip==='ara'){
+    gelenVideoMu=v.veri.videoMu;benArayanMiyim=false;
+    $('aramaEkrani').style.display='flex';
+    $('aramaYazi').textContent=v.kim+' seni '+(gelenVideoMu?'görüntülü 📹':'sesli 📞')+' arıyor';
+    $('gelenBtnlar').style.display='flex';$('kapatBtn').style.display='none';
+    $('uzakVideo').style.display='none';$('benimVideo').style.display='none';
+    ses();setTimeout(ses,400);setTimeout(ses,800);
+  }
+  if(v.tip==='kabul'&&benArayanMiyim){
+    $('aramaYazi').textContent='Bağlanıyor...';
+    pcKur();
+    const teklif=await pc.createOffer();
+    await pc.setLocalDescription(teklif);
+    sinyal('teklif',teklif);
+  }
+  if(v.tip==='teklif'){
+    pcKur();
+    await pc.setRemoteDescription(new RTCSessionDescription(v.veri));
+    const cevap=await pc.createAnswer();
+    await pc.setLocalDescription(cevap);
+    sinyal('cevap',cevap);
+    $('aramaYazi').textContent='Görüşmedesiniz ✅';
+  }
+  if(v.tip==='cevap'){
+    await pc.setRemoteDescription(new RTCSessionDescription(v.veri));
+    $('aramaYazi').textContent='Görüşmedesiniz ✅';
+  }
+  if(v.tip==='aday'&&pc){
+    try{await pc.addIceCandidate(new RTCIceCandidate(v.veri))}catch(e){}
+  }
+  if(v.tip==='reddet'){alert('Arama reddedildi ❌');aramayiKapat(false)}
+  if(v.tip==='kapat'){aramayiKapat(false)}
+}
+
+// --- BAĞLANTI ---
 function baglan(){
-  adim=$('ad').value.trim(); oda=$('sifre').value.trim();
-  if(!adim||!oda) return alert('Ad ve şifre yaz');
-  localStorage.setItem('chat_ad',adim); localStorage.setItem('chat_sifre',oda);
-  ses();
-  $('giris').style.display='none'; $('mesajlar').style.display='flex'; $('alt').style.display='flex';
+  adim=$('ad').value.trim();oda=$('sifre').value.trim();
+  if(!adim||!oda)return alert('Ad ve şifre yaz');
+  localStorage.setItem('chat_ad',adim);localStorage.setItem('chat_sifre',oda);ses();
+  $('giris').style.display='none';$('mesajlar').style.display='flex';$('alt').style.display='flex';
   yukle();
   client=mqtt.connect('wss://broker.emqx.io:8084/mqtt');
   client.on('connect',()=>{
@@ -132,29 +201,28 @@ function baglan(){
   });
   client.on('message',(konu,mesaj)=>{
     const v=JSON.parse(mesaj.toString());
-    if(v.kim===adim) return;
-    if(konu.endsWith('/durum')){sonGorulen=Date.now();$('durum').textContent=v.kim+' çevrimiçi 🟢';}
-    if(konu.endsWith('/yaziyor')) $('yaziyor').textContent=v.durum?v.kim+' yazıyor...':'';
+    if(v.kim===adim)return;
+    if(konu.endsWith('/durum')){sonGorulen=Date.now();$('durum').textContent=v.kim+' çevrimiçi 🟢'}
+    if(konu.endsWith('/yaziyor'))$('yaziyor').textContent=v.durum?v.kim+' yazıyor...':'';
+    if(konu.endsWith('/arama'))aramaSinyali(v);
     if(konu.endsWith('/goruldu')){
       const el=document.querySelector('#m_'+CSS.escape(v.id)+' .tik');
-      if(el) el.textContent='✓✓ görüldü';
+      if(el)el.textContent='✓✓ görüldü';
       const l=JSON.parse(localStorage.getItem(anahtar())||'[]');
       l.forEach(m=>{if(m.id==v.id)m.goruldu=true});
       localStorage.setItem(anahtar(),JSON.stringify(l));
     }
     if(konu.endsWith('/mesaj')){
       balon({id:v.id,kim:v.kim,icerik:v.icerik,tip:v.tip,benMi:false});
-      ses(); $('yaziyor').textContent='';
+      ses();$('yaziyor').textContent='';
       client.publish('bersutaha/'+oda+'/goruldu',JSON.stringify({kim:adim,id:v.id}));
     }
   });
-  setInterval(()=>{
-    if(sonGorulen&&Date.now()-sonGorulen>8000) $('durum').textContent='Karşı taraf çevrimdışı ⚪';
-  },2000);
+  setInterval(()=>{if(sonGorulen&&Date.now()-sonGorulen>8000)$('durum').textContent='Karşı taraf çevrimdışı ⚪'},2000);
 }
 function gonder(){
-  const y=$('yazi').value.trim(); if(!y) return;
-  yolla('yazi',y); $('yazi').value='';
+  const y=$('yazi').value.trim();if(!y)return;
+  yolla('yazi',y);$('yazi').value='';
   client.publish('bersutaha/'+oda+'/yaziyor',JSON.stringify({kim:adim,durum:false}));
 }
 $('yazi').addEventListener('keydown',e=>{if(e.key==='Enter')gonder()});
@@ -164,47 +232,4 @@ $('yazi').addEventListener('input',()=>{
   clearTimeout(yazmaTimer);
   yazmaTimer=setTimeout(()=>client.publish('bersutaha/'+oda+'/yaziyor',JSON.stringify({kim:adim,durum:false})),1500);
 });
-$('foto').addEventListener('change',e=>{
-  const dosya=e.target.files[0]; if(!dosya)return;
-  const img=new Image();
-  img.onload=()=>{
-    const c=document.createElement('canvas'),oran=Math.min(1,800/img.width);
-    c.width=img.width*oran;c.height=img.height*oran;
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    yolla('foto',c.toDataURL('image/jpeg',.7));
-  };
-  img.src=URL.createObjectURL(dosya);
-});
-
-// Emoji
-const emojiler='😀😂🥰😍😘😎😭😡🥺😴🤔👍👎❤️💔🔥🎉🙏👏💯🌙⭐🍕⚽🎮';
-$('emojiler').innerHTML=[...emojiler].map(e=>'<span>'+e+'</span>').join('');
-$('emojiler').onclick=e=>{if(e.target.tagName==='SPAN')$('yazi').value+=e.target.textContent};
-function emojiAc(){$('emojiler').style.display=$('emojiler').style.display==='block'?'none':'block'}
-
-// Sesli mesaj: bas başlat, tekrar bas gönder
-async function sesKayit(){
-  if(!kayitta){
-    try{
-      const akis=await navigator.mediaDevices.getUserMedia({audio:true});
-      kaydedici=new MediaRecorder(akis); parcalar=[];
-      kaydedici.ondataavailable=e=>parcalar.push(e.data);
-      kaydedici.onstop=()=>{
-        akis.getTracks().forEach(t=>t.stop());
-        const blob=new Blob(parcalar,{type:parcalar[0].type});
-        if(blob.size>900000) return alert('Ses çok uzun, daha kısa kaydet');
-        const okuyucu=new FileReader();
-        okuyucu.onload=()=>yolla('ses',okuyucu.result);
-        okuyucu.readAsDataURL(blob);
-      };
-      kaydedici.start(); kayitta=true;
-      $('sesBtn').textContent='⏹️'; $('sesBtn').classList.add('kayit');
-    }catch(e){alert('Mikrofon izni vermen lazım')}
-  }else{
-    kaydedici.stop(); kayitta=false;
-    $('sesBtn').textContent='🎤'; $('sesBtn').classList.remove('kayit');
-  }
-}
-</script>
-</body>
-</html>
+$('foto').
